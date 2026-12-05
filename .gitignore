@@ -68,3 +68,5 @@ skills-lock.json
 skills/
 *.md
 !README.md
+!docs/release-notes/
+!docs/release-notes/*.md

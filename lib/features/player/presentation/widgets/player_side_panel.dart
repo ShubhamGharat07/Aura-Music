@@ -72,6 +72,13 @@ final class PlayerSidePanel extends HookWidget {
   Widget build(BuildContext context) {
     final internalTab = useState(initialTab.clamp(0, 1).toInt());
     final activeTab = selectedTab ?? internalTab.value;
+    final track = state.currentTrack;
+    useEffect(() {
+      if (activeTab == 0 && track != null) {
+        context.read<LyricsCubit>().load(track);
+      }
+      return null;
+    }, [activeTab, track?.id]);
     void selectTab(int next) {
       internalTab.value = next;
       onTabSelected?.call(next);

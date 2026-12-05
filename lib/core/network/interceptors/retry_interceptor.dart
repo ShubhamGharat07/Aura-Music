@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dio/dio.dart';
 
 /// Retries idempotent GET requests once on 429 / 5xx.
@@ -8,6 +10,7 @@ final class RetryInterceptor extends Interceptor {
   RetryInterceptor(this._dio);
 
   final Dio _dio;
+  static final Random _random = Random();
 
   @override
   Future<void> onError(
@@ -24,10 +27,13 @@ final class RetryInterceptor extends Interceptor {
       return;
     }
     try {
+      await Future<void>.delayed(
+        Duration(milliseconds: 200 + _random.nextInt(300)),
+      );
       final options = err.requestOptions..extra['retried'] = true;
       final response = await _dio.fetch<dynamic>(options);
       handler.resolve(response);
-    } on DioException catch (_) {
+    } on Object {
       handler.next(err);
     }
   }

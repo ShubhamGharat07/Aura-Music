@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -53,6 +56,7 @@ final class LyricsPanel extends StatelessWidget {
         return StateView(
           kind: StateKind.error,
           message: state.error ?? 'Could not load lyrics',
+          onRetry: () => context.read<LyricsCubit>().retry(),
         );
       case LyricsStatus.ready:
         return _SyncedLyrics(
@@ -131,30 +135,111 @@ final class _ActiveLyrics extends HookWidget {
 
     return ValueListenableBuilder<int?>(
       valueListenable: active,
-      builder: (context, activeIndex, _) => ListView.builder(
-        padding: EdgeInsets.symmetric(vertical: 24.w, horizontal: 8.w),
-        itemCount: lyrics.lines.length,
-        itemBuilder: (context, i) {
-          final isActive = i == activeIndex;
-          final style = (isActive ? AppTypography.title : AppTypography.body)
-              .copyWith(
-                fontSize: (isActive ? 22.0 : 17.0) * fontScale,
-                color: isActive ? accent : Colors.white.withValues(alpha: 0.5),
-                fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-              );
-          return Padding(
-            padding: EdgeInsets.symmetric(vertical: 10.w),
-            child: AnimatedDefaultTextStyle(
-              duration: AppDurations.medium,
-              curve: AppCurves.out,
-              style: style,
-              child: Text(lyrics.lines[i].text, textAlign: TextAlign.center),
-            ),
-          );
-        },
+      builder: (context, activeIndex, _) => _LyricsList(
+        lyrics: lyrics,
+        activeIndex: activeIndex,
+        accent: accent,
+        fontScale: fontScale,
       ),
     );
   }
+}
+
+final class _LyricsList extends HookWidget {
+  const _LyricsList({
+    required this.lyrics,
+    required this.activeIndex,
+    required this.accent,
+    required this.fontScale,
+  });
+
+  final Lyrics lyrics;
+  final int? activeIndex;
+  final Color accent;
+  final double fontScale;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useScrollController();
+    final autoFollow = useState(true);
+    final resumeTimer = useRef<Timer?>(null);
+    final keys = useMemoized(
+      () => List<GlobalKey>.generate(lyrics.lines.length, (_) => GlobalKey()),
+      [lyrics],
+    );
+
+    useEffect(() => () => resumeTimer.value?.cancel(), const []);
+
+    useEffect(() {
+      final index = activeIndex;
+      if (!autoFollow.value ||
+          index == null ||
+          index < 0 ||
+          index >= keys.length) {
+        return null;
+      }
+      final target = keys[index].currentContext;
+      if (target == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!target.mounted || !autoFollow.value) return;
+        Scrollable.ensureVisible(
+          target,
+          alignment: 0.42,
+          duration: AppDurations.medium,
+          curve: AppCurves.out,
+        );
+      });
+      return null;
+    }, [activeIndex, autoFollow.value]);
+
+    bool onScroll(ScrollNotification notification) {
+      if (notification is ScrollStartNotification &&
+          notification.dragDetails != null) {
+        autoFollow.value = false;
+        resumeTimer.value?.cancel();
+      } else if (notification is ScrollEndNotification &&
+          !autoFollow.value) {
+        resumeTimer.value?.cancel();
+        resumeTimer.value = Timer(const Duration(seconds: 3), () {
+          if (context.mounted) autoFollow.value = true;
+        });
+      }
+      return false;
+    }
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: onScroll,
+      child: SingleChildScrollView(
+        controller: controller,
+        padding: EdgeInsets.symmetric(vertical: 24.w, horizontal: 8.w),
+        child: Column(
+          children: [
+            for (var i = 0; i < lyrics.lines.length; i++)
+              Padding(
+                key: keys[i],
+                padding: EdgeInsets.symmetric(vertical: 10.w),
+                child: AnimatedDefaultTextStyle(
+                  duration: AppDurations.medium,
+                  curve: AppCurves.out,
+                  style: _style(i == activeIndex),
+                  child: Text(
+                    lyrics.lines[i].text,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  TextStyle _style(bool isActive) =>
+      (isActive ? AppTypography.title : AppTypography.body).copyWith(
+        fontSize: (isActive ? 22.0 : 17.0) * fontScale,
+        color: isActive ? accent : Colors.white.withValues(alpha: 0.5),
+        fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
+      );
 }
 
 final class _ActiveIndexNotifier extends ValueNotifier<int?> {

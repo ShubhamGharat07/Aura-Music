@@ -13,7 +13,8 @@ abstract final class TtmlParser {
     r'<p\b([^>]*)>(.*?)</p>',
     dotAll: true,
   );
-  static final RegExp _begin = RegExp(r'''\bbegin\s*=\s*"([^"]+)"''');
+  static final RegExp _begin = RegExp(r'''\bbegin\s*=\s*["']([^"']+)["']''');
+  static final RegExp _break = RegExp(r'<br\s*/?>', caseSensitive: false);
   static final RegExp _tag = RegExp(r'<[^>]*>');
   static final RegExp _spaces = RegExp(r'\s+');
 
@@ -33,7 +34,7 @@ abstract final class TtmlParser {
     final lines = <LyricLine>[];
     for (final match in _paragraph.allMatches(source)) {
       final text = _unescape(
-        match.group(2)!.replaceAll(_tag, ''),
+        match.group(2)!.replaceAll(_break, ' ').replaceAll(_tag, ''),
       ).replaceAll(_spaces, ' ').trim();
       if (text.isEmpty) continue;
       lines.add(
@@ -66,5 +67,6 @@ abstract final class TtmlParser {
       .replaceAll('&quot;', '"')
       .replaceAll('&apos;', "'")
       .replaceAll('&#39;', "'")
+      .replaceAll('&#x27;', "'")
       .replaceAll('&amp;', '&');
 }

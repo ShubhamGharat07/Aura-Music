@@ -588,14 +588,16 @@ final class _Cover extends StatelessWidget {
     final url = track.artUrl;
     if (url == null) return fallback;
     final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
-    return CachedNetworkImage(
-      imageUrl: url,
-      memCacheWidth: pixels,
-      memCacheHeight: pixels,
-      fit: BoxFit.cover,
-      fadeInDuration: AppDurations.fast,
-      placeholder: (_, _) => const ColoredBox(color: AppColors.bgElevated),
-      errorWidget: (_, _, _) => fallback,
+    return RepaintBoundary(
+      child: CachedNetworkImage(
+        imageUrl: url,
+        memCacheWidth: pixels,
+        memCacheHeight: pixels,
+        fit: BoxFit.cover,
+        fadeInDuration: AppDurations.fast,
+        placeholder: (_, _) => const ColoredBox(color: AppColors.bgElevated),
+        errorWidget: (_, _, _) => fallback,
+      ),
     );
   }
 }

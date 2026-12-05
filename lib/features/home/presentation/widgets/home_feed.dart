@@ -175,14 +175,11 @@ List<Widget> _sectionList(
     ] else ...[
       BlocSelector<HomeBloc, HomeState, TrackSection>(
         selector: (state) => state.trending,
-        builder: (context, section) => SectionSwap(
-          status: section.status,
-          child: HomeQuickPicks(
-            section: section,
-            padding: layout.padding,
-            columns: layout.quickPickColumns,
-            onRetry: retry,
-          ),
+        builder: (context, section) => HomeQuickPicks(
+          section: section,
+          padding: layout.padding,
+          columns: layout.quickPickColumns,
+          onRetry: retry,
         ),
       ),
       HomeLanguages(

@@ -1,5 +1,6 @@
 import 'package:fpdart/fpdart.dart';
 
+import 'package:aura_music/core/error/error_messages.dart';
 import 'package:aura_music/core/error/exceptions.dart';
 import 'package:aura_music/core/error/failures.dart';
 
@@ -16,5 +17,7 @@ Future<Either<Failure, T>> guardRemote<T>(Future<T> Function() run) async {
     return Left(ServerFailure(error.message));
   } on AppException catch (error) {
     return Left(UnknownFailure(error.message));
+  } on Object {
+    return const Left(UnknownFailure(ErrorMessages.generic));
   }
 }

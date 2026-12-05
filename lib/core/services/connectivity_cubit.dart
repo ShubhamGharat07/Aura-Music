@@ -12,7 +12,10 @@ final class ConnectivityCubit extends Cubit<bool> {
   ConnectivityCubit({Connectivity? connectivity})
     : _connectivity = connectivity ?? Connectivity(),
       super(true) {
-    _sub = _connectivity.onConnectivityChanged.listen(_onChanged);
+    _sub = _connectivity.onConnectivityChanged.listen(
+      _onChanged,
+      onError: (Object _) {},
+    );
     _checkInitial();
   }
 

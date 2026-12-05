@@ -111,6 +111,7 @@ final class PlayerLandscapeLayout extends StatelessWidget {
                         track: track,
                         liked: state.isLiked(track.id),
                         accent: accent,
+                        playing: state.isPlaying,
                         onLike: () => bloc.add(PlayerLikeToggled(track.id)),
                       ),
                       SizedBox(height: AppSpacing.sm),

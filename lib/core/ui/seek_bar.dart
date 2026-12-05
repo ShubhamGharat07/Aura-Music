@@ -1,14 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import 'package:aura_music/core/theme/colors.dart';
+import 'package:aura_music/core/theme/tokens.dart';
 import 'package:aura_music/core/utils/formatters.dart';
+
+const double _trackHeight = 3;
+const double _trackHeightActive = 4;
+const double _thumbRadius = 4;
+const double _thumbRadiusActive = 8;
+const double _haloRadius = 14;
+const double _haloAlpha = 0.12;
+const double _edgeInset = 8;
+const double _hitHeight = 36;
+const double _pendingSeekTolerance = 0.01;
+const double _pendingSeekProgress = 0.25;
+const Duration _pendingSeekTimeout = Duration(seconds: 1);
 
 /// Clean, responsive seek bar (PRD 4.1 + 8.3).
 ///
 /// Features:
 /// - Smooth straight active, buffered, and inactive tracks.
-/// - Tactile thumb feedback with spring bloom when scrubbing.
+/// - Tactile thumb feedback on touch.
 /// - High-performance repaint boundary scoped to progress updates only.
 final class SeekBar extends HookWidget {
   /// Creates a seek bar.
@@ -52,7 +68,10 @@ final class SeekBar extends HookWidget {
   Widget build(BuildContext context) {
     final color = accent ?? Theme.of(context).colorScheme.primary;
     final totalMs = duration.inMilliseconds == 0 ? 1 : duration.inMilliseconds;
-    final drag = useMemoized(() => ValueNotifier<double?>(null));
+    final drag = useValueNotifier<double?>(null);
+    final pending = useValueNotifier<double?>(null);
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -63,7 +82,9 @@ final class SeekBar extends HookWidget {
           duration: duration,
           accent: color,
           drag: drag,
+          pending: pending,
           totalMs: totalMs,
+          reduceMotion: reduceMotion,
           onSeek: onSeek,
         ),
         if (showLabels)
@@ -71,7 +92,9 @@ final class SeekBar extends HookWidget {
             position: position,
             duration: duration,
             drag: drag,
+            pending: pending,
             totalMs: totalMs,
+            reduceMotion: reduceMotion,
           ),
       ],
     );
@@ -86,7 +109,9 @@ final class _SeekTrack extends HookWidget {
     required this.duration,
     required this.accent,
     required this.drag,
+    required this.pending,
     required this.totalMs,
+    required this.reduceMotion,
     this.onSeek,
   });
 
@@ -95,67 +120,129 @@ final class _SeekTrack extends HookWidget {
   final Duration duration;
   final Color accent;
   final ValueNotifier<double?> drag;
+  final ValueNotifier<double?> pending;
   final int totalMs;
+  final bool reduceMotion;
   final ValueChanged<Duration>? onSeek;
 
   @override
   Widget build(BuildContext context) {
-    // Thumb tactile feedback controller (spring-like scale on touch)
     final thumbScaleController = useAnimationController(
-      duration: const Duration(milliseconds: 180),
+      duration: AppDurations.fast,
     );
+    final pendingTimer = useRef<Timer?>(null);
+    final seekBaseline = useRef<double?>(null);
 
-    // Touch/drag feedback effect
+    void clearPending() {
+      pendingTimer.value?.cancel();
+      pendingTimer.value = null;
+      seekBaseline.value = null;
+      pending.value = null;
+    }
+
     useEffect(() {
-      void onDrag() {
-        if (drag.value != null) {
-          thumbScaleController.animateTo(1.0, curve: Curves.easeOutCubic);
-        } else {
-          thumbScaleController.animateTo(0.0, curve: Curves.easeOutBack);
+      clearPending();
+      return null;
+    }, [duration]);
+
+    useEffect(() {
+      void onDragChanged() {
+        final active = drag.value != null;
+        if (reduceMotion) {
+          thumbScaleController.value = active ? 1 : 0;
+          return;
+        }
+        thumbScaleController.animateTo(active ? 1 : 0, curve: AppCurves.out);
+      }
+
+      drag.addListener(onDragChanged);
+      onDragChanged();
+      return () => drag.removeListener(onDragChanged);
+    }, [drag, reduceMotion, thumbScaleController]);
+
+    useEffect(() {
+      void onPositionChanged() {
+        final target = pending.value;
+        if (target == null) return;
+        final actual = position.value.inMilliseconds / totalMs;
+        final baseline = seekBaseline.value ?? 0;
+        final targetDelta = target - baseline;
+        final actualDelta = actual - baseline;
+        final nearTarget = (actual - target).abs() <= _pendingSeekTolerance;
+        final movedTowardTarget =
+            targetDelta.abs() > 0 &&
+            actualDelta.sign == targetDelta.sign &&
+            actualDelta.abs() >= targetDelta.abs() * _pendingSeekProgress;
+        if (nearTarget || movedTowardTarget) {
+          clearPending();
         }
       }
 
-      drag.addListener(onDrag);
-      return () => drag.removeListener(onDrag);
-    }, [drag]);
+      position.addListener(onPositionChanged);
+      return () => position.removeListener(onPositionChanged);
+    }, [position, totalMs]);
+
+    useEffect(() {
+      return () {
+        pendingTimer.value?.cancel();
+      };
+    }, const []);
 
     final repaint = useMemoized(
       () => Listenable.merge([
         position,
         ?buffered,
         drag,
+        pending,
         thumbScaleController,
       ]),
-      [
-        position,
-        buffered,
-        drag,
-        thumbScaleController,
-      ],
+      [position, buffered, drag, pending, thumbScaleController],
     );
 
+    void begin(double ratio) {
+      clearPending();
+      drag.value = ratio.clamp(0.0, 1.0).toDouble();
+    }
+
     void commit(double ratio) {
+      final target = ratio.clamp(0.0, 1.0).toDouble();
       drag.value = null;
-      onSeek?.call(Duration(milliseconds: (ratio * totalMs).round()));
+      if (onSeek == null) {
+        clearPending();
+        return;
+      }
+      pendingTimer.value?.cancel();
+      seekBaseline.value = (position.value.inMilliseconds / totalMs)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      pending.value = target;
+      pendingTimer.value = Timer(_pendingSeekTimeout, () {
+        if (pending.value == target) {
+          clearPending();
+        }
+      });
+      onSeek?.call(Duration(milliseconds: (target * totalMs).round()));
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const thumbRadius = 7.0;
         final width = constraints.maxWidth;
-        final trackWidth = width - thumbRadius * 2;
+        final trackWidth = (width - _edgeInset * 2)
+            .clamp(0.0, double.infinity)
+            .toDouble();
         double ratioOf(Offset local) => trackWidth <= 0
             ? 0
-            : ((local.dx - thumbRadius) / trackWidth).clamp(0.0, 1.0);
+            : ((local.dx - _edgeInset) / trackWidth).clamp(0.0, 1.0).toDouble();
         Duration clamp(Duration value) => value < Duration.zero
             ? Duration.zero
             : (value > duration ? duration : value);
         void nudge(Duration delta) =>
-            onSeek?.call(clamp(position.value + delta));
+            commit(clamp(position.value + delta).inMilliseconds / totalMs);
         final value = position.value;
 
         return Semantics(
           slider: true,
+          enabled: onSeek != null,
           label: 'Playback position',
           value: formatDuration(value),
           increasedValue: formatDuration(
@@ -164,35 +251,52 @@ final class _SeekTrack extends HookWidget {
           decreasedValue: formatDuration(
             clamp(value - const Duration(seconds: 10)),
           ),
-          onIncrease: () => nudge(const Duration(seconds: 10)),
-          onDecrease: () => nudge(const Duration(seconds: -10)),
+          onIncrease: onSeek == null
+              ? null
+              : () => nudge(const Duration(seconds: 10)),
+          onDecrease: onSeek == null
+              ? null
+              : () => nudge(const Duration(seconds: -10)),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (details) => drag.value = ratioOf(details.localPosition),
-            onTapUp: (details) => commit(ratioOf(details.localPosition)),
+            onTapDown: onSeek == null
+                ? null
+                : (details) => begin(ratioOf(details.localPosition)),
+            onTapUp: onSeek == null
+                ? null
+                : (details) => commit(ratioOf(details.localPosition)),
             onTapCancel: () => drag.value = null,
-            onHorizontalDragStart: (details) =>
-                drag.value = ratioOf(details.localPosition),
-            onHorizontalDragUpdate: (details) =>
-                drag.value = ratioOf(details.localPosition),
-            onHorizontalDragEnd: (_) {
-              final value = drag.value;
-              if (value != null) commit(value);
-            },
+            onHorizontalDragStart: onSeek == null
+                ? null
+                : (details) => begin(ratioOf(details.localPosition)),
+            onHorizontalDragUpdate: onSeek == null
+                ? null
+                : (details) => drag.value = ratioOf(details.localPosition),
+            onHorizontalDragEnd: onSeek == null
+                ? null
+                : (_) {
+                    final value = drag.value;
+                    if (value != null) {
+                      commit(value);
+                    }
+                  },
             onHorizontalDragCancel: () => drag.value = null,
             child: SizedBox(
-              height: 30,
-              child: CustomPaint(
-                painter: _SeekPainter(
-                  position: position,
-                  buffered: buffered,
-                  duration: duration,
-                  accent: accent,
-                  drag: drag,
-                  thumbScale: thumbScaleController.value,
-                  repaint: repaint,
+              height: _hitHeight,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _SeekPainter(
+                    position: position,
+                    buffered: buffered,
+                    duration: duration,
+                    accent: accent,
+                    drag: drag,
+                    pending: pending,
+                    thumbProgress: thumbScaleController,
+                    repaint: repaint,
+                  ),
+                  size: Size(width, _hitHeight),
                 ),
-                size: Size(width, 30),
               ),
             ),
           ),
@@ -209,7 +313,8 @@ final class _SeekPainter extends CustomPainter {
     required this.duration,
     required this.accent,
     required this.drag,
-    required this.thumbScale,
+    required this.pending,
+    required this.thumbProgress,
     required this.repaint,
   }) : super(repaint: repaint);
 
@@ -218,40 +323,40 @@ final class _SeekPainter extends CustomPainter {
   final Duration duration;
   final Color accent;
   final ValueNotifier<double?> drag;
-  final double thumbScale;
+  final ValueNotifier<double?> pending;
+  final ValueListenable<double> thumbProgress;
   final Listenable repaint;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const trackHeight = 3.0;
-    const thumbRadius = 7.0;
     final totalMs = duration.inMilliseconds == 0 ? 1 : duration.inMilliseconds;
-    final dragged = drag.value;
-    final progress = (dragged ?? position.value.inMilliseconds / totalMs).clamp(
-      0.0,
-      1.0,
-    );
+    final ratio =
+        drag.value ??
+        pending.value ??
+        (position.value.inMilliseconds / totalMs);
+    final progress = ratio.clamp(0.0, 1.0).toDouble();
     final bufferedProgress = buffered == null
         ? progress
-        : (buffered!.value.inMilliseconds / totalMs).clamp(progress, 1.0);
-    final left = thumbRadius;
-    final right = size.width - thumbRadius;
-    final trackWidth = (right - left).clamp(0.0, double.infinity);
+        : (buffered!.value.inMilliseconds / totalMs)
+              .clamp(progress, 1.0)
+              .toDouble();
+    final thumb = thumbProgress.value.clamp(0.0, 1.0).toDouble();
+    final trackHeight =
+        _trackHeight + (_trackHeightActive - _trackHeight) * thumb;
+    final thumbRadius =
+        _thumbRadius + (_thumbRadiusActive - _thumbRadius) * thumb;
+    final left = _edgeInset;
+    final right = size.width - _edgeInset;
+    final trackWidth = (right - left).clamp(0.0, double.infinity).toDouble();
     final cy = size.height / 2;
     final progressX = left + trackWidth * progress;
     final activeWidth = progressX - left;
+    final radius = Radius.circular(trackHeight / 2);
 
-    final background = Paint()
-      ..color = Colors.white.withValues(alpha: 0.14)
-      ..style = PaintingStyle.fill;
-    final bufferedPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.32)
-      ..style = PaintingStyle.fill;
-    final active = Paint()
-      ..color = accent
-      ..style = PaintingStyle.fill;
+    final background = Paint()..color = Colors.white.withValues(alpha: 0.10);
+    final bufferedPaint = Paint()..color = Colors.white.withValues(alpha: 0.22);
+    final active = Paint()..color = accent;
 
-    // 1. Inactive Track (Remaining unplayed portion)
     if (progressX < right) {
       final inactiveRect = Rect.fromLTWH(
         progressX,
@@ -260,12 +365,11 @@ final class _SeekPainter extends CustomPainter {
         trackHeight,
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(inactiveRect, const Radius.circular(2)),
+        RRect.fromRectAndRadius(inactiveRect, radius),
         background,
       );
     }
 
-    // 2. Buffered Track (Ahead of playback position)
     final bufferedX = left + trackWidth * bufferedProgress;
     if (bufferedX > progressX) {
       final bufferedRect = Rect.fromLTWH(
@@ -275,12 +379,11 @@ final class _SeekPainter extends CustomPainter {
         trackHeight,
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(bufferedRect, const Radius.circular(2)),
+        RRect.fromRectAndRadius(bufferedRect, radius),
         bufferedPaint,
       );
     }
 
-    // 3. Active Track (Straight smooth played portion)
     if (activeWidth > 0) {
       final activeRect = Rect.fromLTWH(
         left,
@@ -288,29 +391,17 @@ final class _SeekPainter extends CustomPainter {
         activeWidth,
         trackHeight,
       );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(activeRect, const Radius.circular(2)),
-        active,
-      );
+      canvas.drawRRect(RRect.fromRectAndRadius(activeRect, radius), active);
     }
 
-    // 4. Interactive Thumb with Spring Scaling & Soft Glow
-    final scale = 1.0 + (thumbScale * 0.28);
-    final currentThumbRadius = thumbRadius * scale;
+    if (thumb > 0) {
+      final haloRadius = thumbRadius + (_haloRadius - thumbRadius) * thumb;
+      final halo = Paint()
+        ..color = accent.withValues(alpha: _haloAlpha * thumb);
+      canvas.drawCircle(Offset(progressX, cy), haloRadius, halo);
+    }
 
-    final glowAlpha = 0.16 + (thumbScale * 0.18);
-    final glowRadius = 12.0 + (thumbScale * 6.0);
-    final glow = Paint()
-      ..color = accent.withValues(alpha: glowAlpha)
-      ..style = PaintingStyle.fill;
-
-    canvas.drawCircle(Offset(progressX, cy), glowRadius, glow);
-    canvas.drawCircle(Offset(progressX, cy), currentThumbRadius + 1.4, active);
-    canvas.drawCircle(
-      Offset(progressX, cy),
-      currentThumbRadius - 2.2,
-      Paint()..color = Colors.white.withValues(alpha: 0.94),
-    );
+    canvas.drawCircle(Offset(progressX, cy), thumbRadius, active);
   }
 
   @override
@@ -320,7 +411,8 @@ final class _SeekPainter extends CustomPainter {
       oldDelegate.position != position ||
       oldDelegate.buffered != buffered ||
       oldDelegate.drag != drag ||
-      oldDelegate.thumbScale != thumbScale;
+      oldDelegate.pending != pending ||
+      oldDelegate.thumbProgress != thumbProgress;
 }
 
 /// Elapsed / total labels. Listens to the same drag notifier as the track so
@@ -330,37 +422,55 @@ final class _SeekLabels extends HookWidget {
     required this.position,
     required this.duration,
     required this.drag,
+    required this.pending,
     required this.totalMs,
+    required this.reduceMotion,
   });
 
   final ValueListenable<Duration> position;
   final Duration duration;
   final ValueNotifier<double?> drag;
+  final ValueNotifier<double?> pending;
   final int totalMs;
+  final bool reduceMotion;
 
   @override
   Widget build(BuildContext context) {
-    final animation = useMemoized(() => Listenable.merge([position, drag]), [
-      position,
-      drag,
-    ]);
-    final style = Theme.of(context).textTheme.labelSmall?.copyWith(
+    final animation = useMemoized(
+      () => Listenable.merge([position, drag, pending]),
+      [position, drag, pending],
+    );
+    final base = Theme.of(context).textTheme.labelSmall ?? const TextStyle();
+    final style = base.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.2,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     return AnimatedBuilder(
       animation: animation,
       builder: (context, _) {
-        final dragged = drag.value;
-        final current = dragged == null
+        final ratio = drag.value ?? pending.value;
+        final current = ratio == null
             ? position.value
-            : Duration(milliseconds: (dragged * totalMs).round());
+            : Duration(milliseconds: (ratio * totalMs).round());
+        final active = ratio != null;
+        final color = active ? AppColors.textPrimary : AppColors.textSecondary;
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7.0),
+          padding: const EdgeInsets.symmetric(horizontal: _edgeInset),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(formatDuration(current), style: style),
-              Text(formatDuration(duration), style: style),
+              AnimatedDefaultTextStyle(
+                duration: reduceMotion ? Duration.zero : AppDurations.fast,
+                curve: AppCurves.out,
+                style: style.copyWith(color: color),
+                child: Text(formatDuration(current)),
+              ),
+              Text(
+                formatDuration(duration),
+                style: style.copyWith(color: AppColors.textSecondary),
+              ),
             ],
           ),
         );

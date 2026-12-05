@@ -1,40 +1,53 @@
 import 'package:aura_music/features/lyrics/domain/entities/lyrics.dart';
 
-/// Parses LRC-format synced lyrics and plain lyrics into [Lyrics].
-///
-/// LRC line: `[mm:ss.xx]text` (one or more timestamp tags may prefix a line).
-/// Metadata tags (`[ar:`, `[ti:`, `[offset:` …) are ignored.
-
-/// LRC / plain-lyrics parser.
 abstract final class LrcParser {
   static final RegExp _tag = RegExp(
-    r'\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]',
+    r'\[(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]',
   );
+  static final RegExp _offset = RegExp(
+    r'\[offset:\s*([+-]?\d+)\]',
+    caseSensitive: false,
+  );
+  static final RegExp _metadata = RegExp(r'\[[a-zA-Z]+:[^\]]*\]');
 
-  /// Builds [Lyrics] from a synced and/or plain source, or null when empty.
   static Lyrics? build({String? synced, String? plain}) {
     final syncedLines = parseSynced(synced);
     if (syncedLines.isNotEmpty) {
       return Lyrics(lines: syncedLines, synced: true);
     }
-    final plainLines = parsePlain(plain);
+    final plainLines = parseSynced(plain);
     if (plainLines.isNotEmpty) {
-      return Lyrics(lines: plainLines, synced: false);
+      return Lyrics(lines: plainLines, synced: true);
+    }
+    final plainTextLines = parsePlain(plain);
+    if (plainTextLines.isNotEmpty) {
+      return Lyrics(lines: plainTextLines, synced: false);
     }
     return null;
   }
 
-  /// Parses [source] into timed lines (sorted). Empty when no timestamps.
   static List<LyricLine> parseSynced(String? source) {
     if (source == null || source.trim().isEmpty) return const [];
+    final offsetMatch = _offset.firstMatch(source);
+    final offset = offsetMatch == null
+        ? 0
+        : int.tryParse(offsetMatch.group(1) ?? '') ?? 0;
+
     final lines = <LyricLine>[];
+    final seen = <(int, String)>{};
     for (final raw in source.split('\n')) {
       final matches = _tag.allMatches(raw).toList();
       if (matches.isEmpty) continue;
-      final text = raw.replaceAll(_tag, '').trim();
+      final text = raw
+          .replaceAll(_tag, '')
+          .replaceAll(_metadata, '')
+          .trim();
       if (text.isEmpty) continue;
       for (final match in matches) {
-        lines.add(LyricLine(text: text, time: _toDuration(match)));
+        final time = _toDuration(match, offset);
+        final key = (time.inMilliseconds, text);
+        if (!seen.add(key)) continue;
+        lines.add(LyricLine(text: text, time: time));
       }
     }
     lines.sort(
@@ -43,26 +56,29 @@ abstract final class LrcParser {
     return lines;
   }
 
-  /// Parses [source] into untimed lines.
   static List<LyricLine> parsePlain(String? source) {
     if (source == null || source.trim().isEmpty) return const [];
     return source
         .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .map((l) => LyricLine(text: l))
+        .map((line) => line.replaceAll(_metadata, '').trim())
+        .where((line) => line.isNotEmpty)
+        .map((line) => LyricLine(text: line))
         .toList(growable: false);
   }
 
-  static Duration _toDuration(RegExpMatch match) {
-    final minutes = int.parse(match.group(1)!);
-    final seconds = int.parse(match.group(2)!);
-    final fraction = match.group(3);
+  static Duration _toDuration(RegExpMatch match, int offsetMs) {
+    final hours = int.tryParse(match.group(1) ?? '') ?? 0;
+    final minutes = int.tryParse(match.group(2) ?? '') ?? 0;
+    final seconds = int.tryParse(match.group(3) ?? '') ?? 0;
+    final fraction = match.group(4);
     var millis = 0;
     if (fraction != null) {
-      // 1 digit = tenths, 2 = hundredths, 3 = millis.
       millis = int.parse(fraction.padRight(3, '0'));
     }
-    return Duration(minutes: minutes, seconds: seconds, milliseconds: millis);
+    final total =
+        Duration(hours: hours, minutes: minutes, seconds: seconds).inMilliseconds +
+        millis +
+        offsetMs;
+    return Duration(milliseconds: total < 0 ? 0 : total);
   }
 }

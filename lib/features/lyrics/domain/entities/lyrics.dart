@@ -33,6 +33,24 @@ final class Lyrics extends Equatable {
   /// Returns 0 before the first timestamp.
   int? activeIndex(Duration position) {
     if (!synced || lines.isEmpty) return null;
+    var low = 0;
+    var high = lines.length - 1;
+    var active = 0;
+    while (low <= high) {
+      final mid = (low + high) >> 1;
+      final time = lines[mid].time;
+      if (time == null) return _linearActiveIndex(position);
+      if (time <= position) {
+        active = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return active;
+  }
+
+  int _linearActiveIndex(Duration position) {
     var active = 0;
     for (var i = 0; i < lines.length; i++) {
       final time = lines[i].time;

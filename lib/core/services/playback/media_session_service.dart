@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 
 import 'package:aura_music/core/services/playback/aura_audio_handler.dart';
 import 'package:aura_music/core/services/playback/playback_controller.dart';
+import 'package:aura_music/core/theme/colors.dart';
 import 'package:aura_music/features/player/presentation/bloc/player_bloc.dart';
 import 'package:aura_music/features/player/presentation/bloc/player_event.dart';
 import 'package:aura_music/features/player/presentation/bloc/player_state.dart';
@@ -37,9 +38,17 @@ final class MediaSessionService {
         builder: _buildHandler,
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.example.aura_music.playback',
-          androidNotificationChannelName: 'Aura Music playback',
+          androidNotificationChannelName: 'Now Playing',
+          androidNotificationChannelDescription:
+              'Playback controls and the current track',
+          androidNotificationIcon: 'drawable/ic_stat_aura',
+          notificationColor: AppColors.accentDefault,
           androidNotificationOngoing: true,
           androidStopForegroundOnPause: true,
+          androidNotificationClickStartsActivity: true,
+          androidShowNotificationBadge: false,
+          artDownscaleWidth: 512,
+          artDownscaleHeight: 512,
         ),
       );
       _stateSub = _player.stream.listen(_sync);
@@ -87,12 +96,20 @@ final class MediaSessionService {
       handler.clearNowPlaying();
       return;
     }
+    final album = track.album?.trim() ?? '';
+    final artist = track.artist.trim();
+    final subtitle = artist.isNotEmpty
+        ? artist
+        : (album.isNotEmpty ? album : 'Aura Music');
     handler.setNowPlaying(
       MediaItem(
         id: track.id,
         title: track.title,
         artist: track.artist,
         album: track.album,
+        displayTitle: track.title,
+        displaySubtitle: subtitle,
+        displayDescription: album.isEmpty || artist.isEmpty ? null : album,
         duration: track.duration > Duration.zero
             ? track.duration
             : _controller.duration,

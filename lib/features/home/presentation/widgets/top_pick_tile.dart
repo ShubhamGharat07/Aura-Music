@@ -97,14 +97,16 @@ final class TopPickTile extends HookWidget {
     );
     final url = track.artUrl;
     if (url == null) return fallback;
-    return CachedNetworkImage(
-      imageUrl: url,
-      memCacheWidth: 300,
-      memCacheHeight: 300,
-      fit: BoxFit.cover,
-      fadeInDuration: AppDurations.fast,
-      placeholder: (_, _) => const ColoredBox(color: AppColors.bgElevated),
-      errorWidget: (_, _, _) => fallback,
+    return RepaintBoundary(
+      child: CachedNetworkImage(
+        imageUrl: url,
+        memCacheWidth: 300,
+        memCacheHeight: 300,
+        fit: BoxFit.cover,
+        fadeInDuration: AppDurations.fast,
+        placeholder: (_, _) => const ColoredBox(color: AppColors.bgElevated),
+        errorWidget: (_, _, _) => fallback,
+      ),
     );
   }
 }

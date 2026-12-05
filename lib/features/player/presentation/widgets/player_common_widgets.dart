@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:aura_music/core/theme/colors.dart';
 import 'package:aura_music/core/theme/tokens.dart';
 import 'package:aura_music/core/theme/typography.dart';
+import 'package:aura_music/core/ui/playing_bars.dart';
 import 'package:aura_music/features/downloads/presentation/bloc/downloads_cubit.dart';
 import 'package:aura_music/features/player/domain/entities/track.dart';
 import 'package:aura_music/features/player/presentation/widgets/player_action.dart';
@@ -88,6 +89,7 @@ final class TrackInfo extends StatelessWidget {
     required this.accent,
     this.onLike,
     this.centered = false,
+    this.playing = false,
   });
 
   /// Current track.
@@ -104,6 +106,8 @@ final class TrackInfo extends StatelessWidget {
 
   /// Center-aligns the text (compact/medium); left-aligned in landscape.
   final bool centered;
+
+  final bool playing;
 
   @override
   Widget build(BuildContext context) {
@@ -167,16 +171,30 @@ final class TrackInfo extends StatelessWidget {
           ],
         ),
         SizedBox(height: 3.h),
-        Text(
-          track.subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: centered ? TextAlign.center : TextAlign.start,
-          style: AppTypography.body.copyWith(
-            color: AppColors.textSecondary,
-            fontSize: 14.5.sp,
-            fontWeight: FontWeight.w500,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: centered
+              ? MainAxisAlignment.center
+              : MainAxisAlignment.start,
+          children: [
+            if (playing) ...[
+              PlayingBars(color: accent, size: 13.r, playing: playing),
+              SizedBox(width: 6.w),
+            ],
+            Flexible(
+              child: Text(
+                track.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: centered ? TextAlign.center : TextAlign.start,
+                style: AppTypography.body.copyWith(
+                  color: AppColors.textSecondary,
+                  fontSize: 14.5.sp,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

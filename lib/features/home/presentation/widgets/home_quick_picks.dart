@@ -151,59 +151,59 @@ final class _PicksPager extends HookWidget {
             (constraints.maxWidth - 2 * padding - _gap.w * (cols - 1)) / cols;
         final tileHeight = cell + 9.h + titleBlock + 3.h + artistBlock;
         final pageCount = tracks.isEmpty ? 1 : (tracks.length / perPage).ceil();
-        return SizedBox(
-          height: tileHeight * rows + _rowGap.h * (rows - 1) + 4,
-          child: PageView.builder(
-            key: PageStorageKey(
-              tracks.isEmpty ? 'top-picks-loading' : 'top-picks',
+        return RepaintBoundary(
+          child: SizedBox(
+            height: tileHeight * rows + _rowGap.h * (rows - 1) + 4,
+            child: PageView.builder(
+              key: PageStorageKey(
+                tracks.isEmpty ? 'top-picks-loading' : 'top-picks',
+              ),
+              controller: controller,
+              allowImplicitScrolling: true,
+              itemCount: pageCount,
+              itemBuilder: (context, page) {
+                final grid = _PicksPage(
+                  page: page,
+                  perPage: perPage,
+                  cols: cols,
+                  rows: rows,
+                  cell: cell,
+                  titleBlock: titleBlock,
+                  artistBlock: artistBlock,
+                  loading: tracks.isEmpty,
+                  tracks: tracks,
+                  padding: padding,
+                  onTap: tracks.isEmpty
+                      ? null
+                      : (trackIndex) {
+                          HapticFeedback.lightImpact();
+                          playFromCatalog(context, tracks, trackIndex);
+                        },
+                );
+                final repaint = RepaintBoundary(child: grid);
+                if (reduceMotion || pageCount == 1) return repaint;
+                return AnimatedBuilder(
+                  animation: controller,
+                  child: repaint,
+                  builder: (context, child) {
+                    final current = controller.hasClients
+                        ? controller.page
+                        : null;
+                    final delta = ((current ?? page.toDouble()) - page)
+                        .clamp(-1.0, 1.0)
+                        .toDouble();
+                    final scale = 1 - 0.07 * delta.abs();
+                    return Transform(
+                      alignment: Alignment.topCenter,
+                      transform: Matrix4.identity()
+                        ..translateByDouble(direction * delta * 24, 0, 0, 1)
+                        ..scaleByDouble(scale, scale, 1, 1),
+                      child: child,
+                    );
+                  },
+                );
+              },
             ),
-            controller: controller,
-            allowImplicitScrolling: true,
-            itemCount: pageCount,
-            itemBuilder: (context, page) {
-              final grid = _PicksPage(
-                page: page,
-                perPage: perPage,
-                cols: cols,
-                rows: rows,
-                cell: cell,
-                titleBlock: titleBlock,
-                artistBlock: artistBlock,
-                loading: tracks.isEmpty,
-                tracks: tracks,
-                padding: padding,
-                onTap: tracks.isEmpty
-                    ? null
-                    : (trackIndex) {
-                        HapticFeedback.lightImpact();
-                        playFromCatalog(context, tracks, trackIndex);
-                      },
-              );
-              if (reduceMotion || pageCount == 1) return grid;
-              return AnimatedBuilder(
-                animation: controller,
-                child: grid,
-                builder: (context, child) {
-                  final current = controller.hasClients
-                      ? controller.page
-                      : null;
-                  final delta = ((current ?? page.toDouble()) - page).clamp(
-                    -1.0,
-                    1.0,
-                  );
-                  // A slight drift adds depth during the swipe. Both effects
-                  // follow the finger and land at identity on the snapped page.
-                  final scale = 1 - 0.018 * delta * delta;
-                  return Transform(
-                    alignment: Alignment.topCenter,
-                    transform: Matrix4.identity()
-                      ..translateByDouble(direction * delta * 8, 0, 0, 1)
-                      ..scaleByDouble(scale, scale, 1, 1),
-                    child: child,
-                  );
-                },
-              );
-            },
           ),
         );
       },

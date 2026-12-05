@@ -127,6 +127,7 @@ final class PlayerExpandedLayout extends StatelessWidget {
                       liked: state.isLiked(track.id),
                       accent: accent,
                       centered: true,
+                      playing: state.isPlaying,
                       onLike: () => bloc.add(PlayerLikeToggled(track.id)),
                     ),
                     SizedBox(height: 8.w),

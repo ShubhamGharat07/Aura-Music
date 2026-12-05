@@ -67,12 +67,7 @@ final class _PlayerView extends HookWidget {
         : accentFromId(track.id);
     final sizeClass = WindowSizeClass.of(context);
     final shortHeight = WindowSizeClass.isCompactHeight(context);
-    final lyricsCubit = context.read<LyricsCubit>();
     final partyActive = context.watch<PartyBloc>().state.session.isActive;
-    useEffect(() {
-      if (track != null) lyricsCubit.load(track);
-      return null;
-    }, [track?.id]);
     void openPanel(int tab) {
       panelTab.value = tab;
       if (sizeClass.isExpandedUp && !shortHeight) {
