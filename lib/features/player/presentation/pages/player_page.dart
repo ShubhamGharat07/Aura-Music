@@ -14,8 +14,6 @@ import 'package:aura_music/core/utils/color_from_id.dart';
 import 'package:aura_music/features/downloads/presentation/bloc/downloads_cubit.dart';
 import 'package:aura_music/features/library/presentation/widgets/add_to_playlist_sheet.dart';
 import 'package:aura_music/features/lyrics/presentation/bloc/lyrics_cubit.dart';
-import 'package:aura_music/features/party/presentation/bloc/party_bloc.dart';
-import 'package:aura_music/features/party/presentation/widgets/party_popover.dart';
 import 'package:aura_music/features/player/domain/entities/playback_status.dart';
 import 'package:aura_music/features/player/domain/entities/track.dart';
 import 'package:aura_music/features/player/presentation/bloc/player_bloc.dart';
@@ -43,10 +41,7 @@ final class PlayerPage extends StatelessWidget {
       value: getIt<PlayerBloc>(),
       child: BlocProvider<LyricsCubit>(
         create: (_) => getIt<LyricsCubit>(),
-        child: BlocProvider<PartyBloc>.value(
-          value: getIt<PartyBloc>(),
-          child: const _PlayerView(),
-        ),
+        child: const _PlayerView(),
       ),
     );
   }
@@ -67,7 +62,6 @@ final class _PlayerView extends HookWidget {
         : accentFromId(track.id);
     final sizeClass = WindowSizeClass.of(context);
     final shortHeight = WindowSizeClass.isCompactHeight(context);
-    final partyActive = context.watch<PartyBloc>().state.session.isActive;
     void openPanel(int tab) {
       panelTab.value = tab;
       if (sizeClass.isExpandedUp && !shortHeight) {
@@ -78,7 +72,6 @@ final class _PlayerView extends HookWidget {
     }
 
     void download() => _download(context, track!);
-    void party(BuildContext anchor) => showPartyPopover(anchor);
 
     final Widget body;
     if (track == null) {
@@ -97,8 +90,6 @@ final class _PlayerView extends HookWidget {
         onQueue: () => openPanel(1),
         onTabSelected: (tab) => panelTab.value = tab,
         onDownload: download,
-        onParty: party,
-        partyActive: partyActive,
       );
     } else if (shortHeight) {
       body = PlayerLandscapeLayout(
@@ -121,8 +112,6 @@ final class _PlayerView extends HookWidget {
         onLyrics: () => openPanel(0),
         onQueue: () => openPanel(1),
         onDownload: download,
-        onParty: party,
-        partyActive: partyActive,
       );
     }
 

@@ -87,7 +87,12 @@ final class PartyBloc extends Bloc<PartyEvent, PartyState> {
     PartyHostRequested event,
     Emitter<PartyState> emit,
   ) async {
-    if (state.session.isActive) return;
+    if (state.busy ||
+        state.session.isHosting ||
+        state.session.isConnecting ||
+        state.session.isFollowing) {
+      return;
+    }
     emit(state.copyWith(busy: true));
     await _host();
     emit(state.copyWith(busy: false));

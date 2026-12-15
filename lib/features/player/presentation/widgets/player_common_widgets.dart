@@ -14,26 +14,13 @@ import 'package:aura_music/features/player/presentation/widgets/sleep_timer_acti
 
 // Shared building blocks for all Now Playing layouts (S06).
 
-/// Top bar: collapse, centred caption, listen together, overflow menu.
+/// Top bar: collapse, centred caption, overflow menu.
 final class PlayerHeader extends StatelessWidget {
   /// Creates the header.
-  const PlayerHeader({
-    super.key,
-    this.onCollapse,
-    this.onParty,
-    this.partyActive = false,
-    this.onMore,
-  });
+  const PlayerHeader({super.key, this.onCollapse, this.onMore});
 
   /// Collapse (back) callback.
   final VoidCallback? onCollapse;
-
-  /// Listen together callback (shares or follows a session, PRD S06).
-  /// Receives the button's own context so the popover can anchor to it.
-  final ValueChanged<BuildContext>? onParty;
-
-  /// Whether a party session is running (accent-tinted button).
-  final bool partyActive;
 
   /// Overflow menu callback.
   final VoidCallback? onMore;
@@ -55,18 +42,6 @@ final class PlayerHeader extends StatelessWidget {
                 fontSize: 9.5.sp,
                 color: AppColors.textTertiary,
               ),
-            ),
-          ),
-        ),
-        Builder(
-          builder: (context) => IconButton(
-            onPressed: onParty == null ? null : () => onParty!(context),
-            tooltip: 'Listen together',
-            color: partyActive ? Theme.of(context).colorScheme.primary : null,
-            icon: Icon(
-              partyActive
-                  ? Icons.bluetooth_connected_rounded
-                  : Icons.bluetooth_rounded,
             ),
           ),
         ),

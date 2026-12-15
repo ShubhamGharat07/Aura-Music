@@ -181,6 +181,24 @@ void main() {
     expect(snapshot.playing, isTrue);
   });
 
+  test('hosting can be retried after a failed attempt', () async {
+    player.add(const PlayerQueueRequested(tracks));
+    await settle();
+    repository.emitSession(
+      const PartySession(
+        role: PartyRole.host,
+        status: PartyStatus.failed,
+        notice: 'advertise failed',
+      ),
+    );
+    await settle();
+
+    bloc.add(const PartyHostRequested());
+    await settle();
+
+    expect(bloc.state.session.status, PartyStatus.hosting);
+  });
+
   test('the host re-shares the full state when a guest attaches', () async {
     player.add(const PlayerQueueRequested(tracks));
     await settle();

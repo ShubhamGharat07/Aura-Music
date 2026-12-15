@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
+import 'package:aura_music/core/constants/app_constants.dart';
 import 'package:aura_music/core/di/injection.dart';
 import 'package:aura_music/core/services/permission_service.dart';
 import 'package:aura_music/core/theme/colors.dart';
@@ -70,8 +71,9 @@ final class PartyPopoverBody extends HookWidget {
     switch (session.status) {
       case PartyStatus.idle:
         return [
-          const _Note(
-            'Share what is playing with the phones around you. Audio streams on '
+          _Note(
+            'Share what is playing with up to '
+            '${AppConstants.partyMaxGuests} friends nearby. Audio streams on '
             'each device, so everyone keeps the app open.',
           ),
           SizedBox(height: AppSpacing.lg),
@@ -91,7 +93,7 @@ final class PartyPopoverBody extends HookWidget {
           ),
           SizedBox(height: AppSpacing.md),
           const _Note(
-            'Both phones need Bluetooth on and this app open.',
+            'Everyone needs Bluetooth on and this app open.',
             muted: true,
           ),
         ];
@@ -111,7 +113,8 @@ final class PartyPopoverBody extends HookWidget {
           SizedBox(height: AppSpacing.sm),
           _Note(
             count == 0
-                ? 'Ask a friend to open the player and tap Join nearby.'
+                ? 'Ask a friend to open the app, tap the Bluetooth icon at '
+                      'the top of Home, then Join nearby.'
                 : 'They follow whatever plays here.',
             muted: true,
           ),
@@ -132,8 +135,8 @@ final class PartyPopoverBody extends HookWidget {
           _Waiting(label: 'Looking for sessions nearby…'),
           if (session.peers.isEmpty) ...[
             const _Note(
-              'No sessions yet. Ask your friend to tap Start a session, then '
-              'scan again.',
+              'No sessions yet. Ask your friend to start a session from Home, '
+              'then scan again.',
               muted: true,
             ),
             SizedBox(height: AppSpacing.md),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fpdart/fpdart.dart';
@@ -40,6 +41,9 @@ final class PartyRepositoryImpl implements PartyRepository {
   final StreamController<PartyMessage> _messages =
       StreamController<PartyMessage>.broadcast();
   PartySession _session = const PartySession();
+  final String _localId =
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-'
+      '${math.Random().nextInt(0x7fffffff).toRadixString(36)}';
   int _seq = 0;
 
   @override
@@ -115,7 +119,9 @@ final class PartyRepositoryImpl implements PartyRepository {
       await _transport.join(peerId);
       // Announces this device, which also asks the host for the current state:
       // a snapshot can be published before the subscription is in place.
-      await _send(PartyHelloMessage(await _transport.deviceName()));
+      await _send(
+        PartyHelloMessage(id: _localId, name: await _transport.deviceName()),
+      );
       return const Right(unit);
     } on Object catch (error) {
       // Cancelled mid-connect (or already following another host): a link that
@@ -153,7 +159,7 @@ final class PartyRepositoryImpl implements PartyRepository {
   Future<Either<Failure, Unit>> leave() async {
     if (_session.isHosting || _session.isConnected) {
       try {
-        await _send(const PartyByeMessage());
+        await _send(PartyByeMessage(id: _localId));
       } on Object {
         // The other side already went away.
       }
@@ -248,15 +254,41 @@ final class PartyRepositoryImpl implements PartyRepository {
   }
 
   void _onData(Uint8List bytes) {
+    if (_session.role == PartyRole.host) {
+      final message = PartyCodec.decodeSingleFrame(bytes);
+      if (message == null) return;
+      _onHostMessage(message);
+      return;
+    }
     final message = _assembler.add(bytes);
     if (message == null) return;
-    if (_session.role == PartyRole.host && message is PartyHelloMessage) {
-      final guest = PartyPeer(id: message.name, name: message.name);
-      if (!_session.peers.any((peer) => peer.id == guest.id)) {
-        _emit(_session.copyWith(peers: [..._session.peers, guest]));
-      }
-    }
     _messages.add(message);
+  }
+
+  void _onHostMessage(PartyMessage message) {
+    switch (message) {
+      case PartyHelloMessage(:final id, :final name):
+        final guest = PartyPeer(id: id.isEmpty ? name : id, name: name);
+        final index = _session.peers.indexWhere((peer) => peer.id == guest.id);
+        if (index == -1) {
+          _emit(_session.copyWith(peers: [..._session.peers, guest]));
+        } else if (_session.peers[index] != guest) {
+          final peers = [..._session.peers];
+          peers[index] = guest;
+          _emit(_session.copyWith(peers: peers));
+        }
+        _messages.add(message);
+      case PartyByeMessage(:final id):
+        if (id.isNotEmpty) {
+          final peers = _session.peers.where((peer) => peer.id != id).toList();
+          if (peers.length != _session.peers.length) {
+            _emit(_session.copyWith(peers: peers));
+          }
+        }
+        _messages.add(message);
+      default:
+        return;
+    }
   }
 
   PartySession _failed(String reason) => PartySession(

@@ -49,20 +49,24 @@ final class PartyTickMessage extends PartyMessage {
 /// Guest → host: announcing itself, which also asks for the current state.
 final class PartyHelloMessage extends PartyMessage {
   /// Creates a hello message.
-  const PartyHelloMessage(this.name);
+  const PartyHelloMessage({required this.id, required this.name});
+
+  final String id;
 
   /// Name of the joining device.
   final String name;
 
   @override
-  List<Object?> get props => [name];
+  List<Object?> get props => [id, name];
 }
 
 /// Either side: leaving the session.
 final class PartyByeMessage extends PartyMessage {
   /// Creates a bye message.
-  const PartyByeMessage();
+  const PartyByeMessage({required this.id});
+
+  final String id;
 
   @override
-  List<Object?> get props => [];
+  List<Object?> get props => [id];
 }

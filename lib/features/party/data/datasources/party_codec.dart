@@ -44,6 +44,15 @@ abstract final class PartyCodec {
     ];
   }
 
+  static PartyMessage? decodeSingleFrame(Uint8List frame) {
+    if (frame.length <= headerSize ||
+        frame.length > headerSize + maxFramePayload) {
+      return null;
+    }
+    if (frame[0] != magic || frame[3] != 0 || frame[4] != 1) return null;
+    return decode(Uint8List.sublistView(frame, headerSize));
+  }
+
   /// Decodes a complete reassembled message, or null when it is unrecognised
   /// or malformed.
   static PartyMessage? decode(Uint8List payload) {
@@ -58,8 +67,11 @@ abstract final class PartyCodec {
           position: Duration(milliseconds: (json['p'] as num?)?.toInt() ?? 0),
           playing: json['t'] == 1,
         ),
-        'h' => PartyHelloMessage(json['d'] as String? ?? 'Nearby device'),
-        'b' => const PartyByeMessage(),
+        'h' => PartyHelloMessage(
+          id: json['u'] as String? ?? '',
+          name: json['d'] as String? ?? 'Nearby device',
+        ),
+        'b' => PartyByeMessage(id: json['u'] as String? ?? ''),
         _ => null,
       };
     } on Object {
@@ -104,8 +116,12 @@ abstract final class PartyCodec {
           'p': position.inMilliseconds,
           't': playing ? 1 : 0,
         },
-        PartyHelloMessage(:final name) => {'k': 'h', 'd': name},
-        PartyByeMessage() => const {'k': 'b'},
+        PartyHelloMessage(:final id, :final name) => {
+          'k': 'h',
+          'u': id,
+          'd': name,
+        },
+        PartyByeMessage(:final id) => {'k': 'b', 'u': id},
       };
 
   static Map<String, dynamic> _track(Track track) =>
@@ -141,8 +157,9 @@ abstract final class PartyCodec {
 ///
 /// Frames arrive in order and duplicates are ignored, so a chunk that never
 /// showed up only costs the message it belonged to: the next sequence value
-/// starts a fresh set. Guest → host messages are a single frame, which is why
-/// the host can share one assembler between several guests.
+/// starts a fresh set. Used on the guest for multi-frame host messages; the
+/// host decodes guest single-frame writes directly, since writes carry no
+/// source identity.
 final class PartyFrameAssembler {
   int? _seq;
   List<Uint8List?> _parts = const [];

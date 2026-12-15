@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
@@ -9,8 +10,12 @@ import 'package:aura_music/core/router/routes.dart';
 import 'package:aura_music/core/theme/colors.dart';
 import 'package:aura_music/core/theme/tokens.dart';
 import 'package:aura_music/core/theme/typography.dart';
+import 'package:aura_music/features/party/presentation/bloc/party_bloc.dart';
+import 'package:aura_music/features/party/presentation/bloc/party_state.dart';
+import 'package:aura_music/features/party/presentation/widgets/party_popover.dart';
 
-/// Home top bar: the full Aura Music wordmark and one quiet History action.
+/// Home top bar: the full Aura Music wordmark and quiet party and History
+/// actions.
 ///
 /// The mark is the only continuously moving element on Home. It earns the
 /// animation because it is the brand, sits on one tiny surface and stays inside
@@ -59,6 +64,8 @@ final class HomeHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          const _PartyButton(),
+          SizedBox(width: 6.w),
           const _HistoryButton(),
         ],
       ),
@@ -123,6 +130,84 @@ final class _AuraMark extends HookWidget {
                   ],
                 );
               },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _PartyButton extends StatelessWidget {
+  const _PartyButton();
+
+  @override
+  Widget build(BuildContext context) {
+    PartyBloc? bloc;
+    try {
+      bloc = BlocProvider.of<PartyBloc>(context);
+    } on Object {
+      bloc = null;
+    }
+    if (bloc == null) return const _PartyIconButton(active: false);
+    return BlocBuilder<PartyBloc, PartyState>(
+      bloc: bloc,
+      buildWhen: (previous, current) =>
+          previous.session.isActive != current.session.isActive,
+      builder: (context, state) =>
+          _PartyIconButton(active: state.session.isActive),
+    );
+  }
+}
+
+final class _PartyIconButton extends HookWidget {
+  const _PartyIconButton({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final pressed = useState(false);
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final accent = Theme.of(context).colorScheme.primary;
+    return Tooltip(
+      message: 'Listen together',
+      child: AnimatedScale(
+        scale: pressed.value && !reduceMotion ? 0.92 : 1,
+        duration: AppDurations.fast,
+        curve: AppCurves.out,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(
+            side: BorderSide(color: AppColors.glassBorder, width: 0.7),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              pressed.value = false;
+              showPartyPopover(context);
+            },
+            onHighlightChanged: (value) => pressed.value = value,
+            child: AnimatedContainer(
+              duration: AppDurations.fast,
+              curve: AppCurves.out,
+              width: 40.w,
+              height: 40.w,
+              color: pressed.value
+                  ? AppColors.textPrimary.withValues(alpha: 0.07)
+                  : Colors.transparent,
+              child: Icon(
+                active
+                    ? Icons.bluetooth_connected_rounded
+                    : Icons.bluetooth_rounded,
+                size: 20.r,
+                color: active
+                    ? accent
+                    : pressed.value
+                    ? AppColors.textPrimary
+                    : AppColors.textSecondary,
+              ),
             ),
           ),
         ),

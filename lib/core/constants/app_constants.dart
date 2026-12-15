@@ -37,6 +37,8 @@ abstract final class AppConstants {
   /// Listen together: how long to wait for the GATT link before giving up.
   static const Duration partyConnectTimeout = Duration(seconds: 15);
 
+  static const int partyMaxGuests = 4;
+
   /// Search suggestion debounce.
   static const Duration searchDebounce = Duration(milliseconds: 300);
 

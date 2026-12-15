@@ -26,8 +26,6 @@ final class PlayerVerticalLayout extends StatelessWidget {
     this.onLyrics,
     this.onQueue,
     this.onDownload,
-    this.onParty,
-    this.partyActive = false,
   });
 
   /// Player bloc.
@@ -54,12 +52,6 @@ final class PlayerVerticalLayout extends StatelessWidget {
   /// Download the current track for offline playback.
   final VoidCallback? onDownload;
 
-  /// Listen together callback (PRD S06); gets the button's context to anchor to.
-  final ValueChanged<BuildContext>? onParty;
-
-  /// Whether a party session is running.
-  final bool partyActive;
-
   @override
   Widget build(BuildContext context) {
     final track = state.currentTrack!;
@@ -75,12 +67,7 @@ final class PlayerVerticalLayout extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  PlayerHeader(
-                    onCollapse: onCollapse,
-                    onParty: onParty,
-                    partyActive: partyActive,
-                    onMore: onMore,
-                  ),
+                  PlayerHeader(onCollapse: onCollapse, onMore: onMore),
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [

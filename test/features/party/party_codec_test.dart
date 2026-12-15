@@ -125,9 +125,15 @@ void main() {
     );
     expect(assembler.add(partial.first), isNull);
 
-    final next = PartyCodec.encode(const PartyHelloMessage('Pixel'), seq: 2);
+    final next = PartyCodec.encode(
+      const PartyHelloMessage(id: 'g1', name: 'Pixel'),
+      seq: 2,
+    );
 
-    expect(assembler.add(next.single), const PartyHelloMessage('Pixel'));
+    expect(
+      assembler.add(next.single),
+      const PartyHelloMessage(id: 'g1', name: 'Pixel'),
+    );
   });
 
   test('a new link forgets a partially received message', () {
@@ -163,16 +169,40 @@ void main() {
     );
   });
 
+  test('single-frame guest messages decode without a shared assembler', () {
+    final frames = PartyCodec.encode(
+      const PartyHelloMessage(id: 'g1', name: 'Pixel 7'),
+      seq: 3,
+    );
+
+    expect(frames, hasLength(1));
+    expect(
+      PartyCodec.decodeSingleFrame(frames.single),
+      const PartyHelloMessage(id: 'g1', name: 'Pixel 7'),
+    );
+
+    final split = PartyCodec.encode(
+      PartyStateMessage(PartySnapshot(queue: _queue(40), index: 0)),
+      seq: 1,
+    );
+    expect(split.length, greaterThan(1));
+    expect(PartyCodec.decodeSingleFrame(split.first), isNull);
+    expect(PartyCodec.decodeSingleFrame(Uint8List(0)), isNull);
+  });
+
   test('hello, bye and tick messages survive a round trip', () {
     expect(
       _reassemble(
-        PartyCodec.encode(const PartyHelloMessage('Pixel 7'), seq: 1),
+        PartyCodec.encode(
+          const PartyHelloMessage(id: 'g1', name: 'Pixel 7'),
+          seq: 1,
+        ),
       ),
-      const PartyHelloMessage('Pixel 7'),
+      const PartyHelloMessage(id: 'g1', name: 'Pixel 7'),
     );
     expect(
-      _reassemble(PartyCodec.encode(const PartyByeMessage(), seq: 2)),
-      const PartyByeMessage(),
+      _reassemble(PartyCodec.encode(const PartyByeMessage(id: 'g1'), seq: 2)),
+      const PartyByeMessage(id: 'g1'),
     );
     expect(
       _reassemble(

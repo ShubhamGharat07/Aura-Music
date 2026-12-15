@@ -179,7 +179,10 @@ void main() {
 
     // The hello went out on the link …
     final hello = _decodeAll(transport.sent).single;
-    expect(hello, const PartyHelloMessage('Test Phone'));
+    expect(hello, isA<PartyHelloMessage>());
+    final message = hello as PartyHelloMessage;
+    expect(message.name, 'Test Phone');
+    expect(message.id, isNotEmpty);
 
     transport.emit(const PartyLinkUp(peerId: 'p1', name: 'Pixel 7'));
     await settle();
@@ -226,7 +229,7 @@ void main() {
 
     transport.emit(PartySubscribersChanged(subscribed: true));
     for (final frame in PartyCodec.encode(
-      const PartyHelloMessage('Pixel 7'),
+      const PartyHelloMessage(id: 'g1', name: 'Pixel 7'),
       seq: 1,
     )) {
       transport.emit(PartyDataReceived(frame));
@@ -241,6 +244,41 @@ void main() {
 
     expect(sessions.last.peers, isEmpty);
   });
+
+  test(
+    'several guests are tracked by id even when name and seq collide',
+    () async {
+      await repository.host();
+      await settle();
+      transport.emit(const PartySubscribersChanged(subscribed: true));
+
+      for (final hello in const [
+        PartyHelloMessage(id: 'g1', name: 'Pixel 7'),
+        PartyHelloMessage(id: 'g2', name: 'Pixel 7'),
+      ]) {
+        for (final frame in PartyCodec.encode(hello, seq: 1)) {
+          transport.emit(PartyDataReceived(frame));
+        }
+      }
+      await settle();
+
+      expect(sessions.last.peers.map((peer) => peer.id), ['g1', 'g2']);
+      expect(sessions.last.peers.map((peer) => peer.name), [
+        'Pixel 7',
+        'Pixel 7',
+      ]);
+
+      for (final frame in PartyCodec.encode(
+        const PartyByeMessage(id: 'g1'),
+        seq: 2,
+      )) {
+        transport.emit(PartyDataReceived(frame));
+      }
+      await settle();
+
+      expect(sessions.last.peers.map((peer) => peer.id), ['g2']);
+    },
+  );
 
   test(
     'a published snapshot travels as frames the other side decodes',
@@ -284,7 +322,9 @@ void main() {
     await repository.leave();
     await settle();
 
-    expect(_decodeAll(transport.sent).single, const PartyByeMessage());
+    final bye = _decodeAll(transport.sent).single;
+    expect(bye, isA<PartyByeMessage>());
+    expect((bye as PartyByeMessage).id, isNotEmpty);
     expect(transport.hosting, isFalse);
     expect(sessions.last.status, PartyStatus.idle);
   });
